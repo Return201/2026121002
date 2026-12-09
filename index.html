@@ -34,7 +34,7 @@
   <header id="corner-header" class="corner-header" inert aria-hidden="true">
     <a id="brand-home" class="brand-mark" href="#top" data-qa-label="brand: 幽廊">幽廊</a>
     <div class="corner-actions">
-      <button id="btn-audio" type="button" class="top-cta" aria-pressed="false" data-qa-label="btn: 声效">开启声效</button>
+      <button id="btn-audio" type="button" class="top-cta" aria-pressed="false" data-qa-label="btn: 声效">开启沉浸配音</button>
       <button id="btn-archive" type="button" class="top-cta top-cta--primary" data-qa-label="btn: 档案">场景档案</button>
     </div>
   </header>
@@ -127,6 +127,11 @@
 
     <!-- Typography / Story Beats Overlay Layer -->
     <div id="copy-stage" class="copy-stage">
+      <!-- Opening Cover Immersion Audio Launch Trigger (fades out cleanly once scrolling starts) -->
+      <div id="cover-audio-dock" class="cover-audio-dock">
+        <button id="btn-cover-audio" type="button" class="cover-audio-btn" aria-pressed="false" data-qa-label="btn: 沉浸配音">佩戴耳机 · 开启沉浸配音</button>
+      </div>
+
       <!-- Beat 1: Scene 2 (Left calm shadowed plaster wall) -->
       <article id="copy-s2" class="copy-beat copy-beat--s2" aria-hidden="true">
         <h2 class="beat-headline">尽头的冷灯还在闪</h2>
@@ -184,8 +189,8 @@
             <p>隐藏于门缝深处的 4K 透明人脸层（<code>z-scare</code>）先以微弱轮廓潜伏，越过触发阈值后按指数曲线极速扑至最前景，同步叠加惨白频闪、多轴剧烈抖动、SVG 湍流畸变与青红 RGB 色散撕裂。</p>
           </div>
           <div class="spec-card">
-            <h3>单向物理转场</h3>
-            <p>穿门推进、瓷砖立柱横扫、突脸后双开锈铁门猛然合拢再推开、混凝土门楣纵向下切，全程零透明度叠影，滚动可完全逆向回放。</p>
+            <h3>3D 双耳空间配音与声景</h3>
+            <p>双角色定制恐怖声线（探险者颤抖低语 + 门后女鬼 ASMR 贴耳低语与嘶吼）接入 2.6 秒湿冷回廊卷积混响，叠加随滚动同步的湿地砖脚步、空间水滴、加速心跳、水琴尖啸、震后耳鸣与左右耳定向冷风铁链声。</p>
           </div>
           <div class="spec-card">
             <h3>惊吓强度与安全设置</h3>

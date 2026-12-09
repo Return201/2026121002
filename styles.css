@@ -405,6 +405,51 @@ body.screenshot-mode .stage-loader {
   mix-blend-mode: overlay;
 }
 
+/* Opening Cover Audio Launch Button (bottom-center over dark wet floor) */
+.cover-audio-dock {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(2rem, 6dvh, 4.2rem);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  z-index: 180;
+  transition: opacity 0.35s ease, visibility 0.35s ease;
+}
+
+.cover-audio-dock.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.cover-audio-btn {
+  appearance: none;
+  font-family: var(--font-body);
+  font-size: clamp(0.86rem, min(0.98vw, 1.85dvh), 0.98rem);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--ink-bone);
+  background: rgba(9, 17, 23, 0.88);
+  border: 1px solid rgba(164, 212, 224, 0.48);
+  border-radius: 2px;
+  padding: 0.65rem 1.45rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.cover-audio-btn:hover,
+.cover-audio-btn:focus-visible {
+  background: rgba(18, 34, 44, 0.96);
+  border-color: var(--cold-cyan);
+  outline: none;
+}
+
+.cover-audio-btn[aria-pressed="true"] {
+  background: rgba(20, 48, 58, 0.94);
+  border-color: var(--cold-cyan);
+}
+
 /* ==========================================================================
    Typography / Story Beats Overlay (Generous Margins + Natural High Contrast)
    ========================================================================== */

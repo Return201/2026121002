@@ -86,6 +86,8 @@
   const copyS5 = document.getElementById('copy-s5');
 
   const btnAudio = document.getElementById('btn-audio');
+  const btnCoverAudio = document.getElementById('btn-cover-audio');
+  const coverAudioDock = document.getElementById('cover-audio-dock');
   const btnArchive = document.getElementById('btn-archive');
   const btnFinaleArchive = document.getElementById('btn-finale-archive');
   const btnReplay = document.getElementById('btn-replay');
@@ -134,14 +136,121 @@
   }
 
   // =========================================================================
-  // Procedural Web Audio Engine (Opt-In Eerie Drone + Jump-Scare Burst + Slam)
+  // Studio 3D Binaural Horror Voiceover & Spatial Corridor Soundscape Engine
+  // - 7 preloaded 48kHz custom-voiced Chinese horror clips (explorer + ghost)
+  // - 2.6s synthetic wet concrete hospital corridor ConvolverNode reverb
+  // - 3D StereoPannerNode spatialization (left->right neck-brush whispers,
+  //   left-ear broken window wind, right-ear iron chains, alternating steps)
+  // - Scroll-velocity-synced wet terrazzo footsteps, spatial water drips,
+  //   fluorescent buzz/crackle, accelerating lub-dub heartbeat, waterphone
+  //   jump-scare shriek + 36Hz slam + 3850Hz shell-shock tinnitus ear-ringing,
+  //   and heavy metallic steel double-door slam.
   // =========================================================================
   const sound = (() => {
     let ctx = null;
     let enabled = false;
+    let masterGain = null;
+    let dryBus = null;
+    let reverbNode = null;
+    let reverbGain = null;
     let droneGain = null;
     let humGain = null;
-    let masterGain = null;
+    let windGain = null;
+    let noiseBuffer = null;
+
+    // Preloaded 48kHz voiceover AudioBuffers
+    const VO_FILES = {
+      s1Enter: './assets/audio/vo-s1-enter.mp3',
+      s2Corridor: './assets/audio/vo-s2-corridor.mp3',
+      s3Pre: './assets/audio/vo-s3-pre.mp3',
+      s3GhostLurk: './assets/audio/vo-s3-ghost-lurk.mp3',
+      s3ScareShriek: './assets/audio/vo-s3-scare-shriek.mp3',
+      s4Aftermath: './assets/audio/vo-s4-aftermath.mp3',
+      s5Finale: './assets/audio/vo-s5-finale.mp3',
+    };
+    const voBuffers = new Map();
+    let voLoadPromise = null;
+
+    // Currently active voiceover playback handle (so sudden scare cuts prior calm dialogue)
+    let activeVo = null;
+    const playedCues = new Set();
+
+    // Dynamic Foley timers & scroll-step accumulator
+    let lastPForSteps = 0;
+    let stepAccum = 0;
+    let stepSide = -1;
+    let lastStepMs = 0;
+    let nextDripMs = 0;
+    let nextHeartbeatMs = 0;
+    let nextCrackleMs = 0;
+    let nextChainMs = 0;
+
+    function createCorridorImpulse(audioCtx, durationSec = 2.65) {
+      const sr = audioCtx.sampleRate;
+      const len = Math.floor(sr * durationSec);
+      const ir = audioCtx.createBuffer(2, len, sr);
+
+      // Early concrete tiled corridor slapback taps (seconds, L gain, R gain)
+      const earlyTaps = [
+        [0.017, 0.55, 0.32],
+        [0.033, 0.28, 0.50],
+        [0.056, 0.36, 0.26],
+        [0.088, 0.22, 0.34],
+        [0.128, 0.19, 0.17],
+      ];
+
+      for (let ch = 0; ch < 2; ch++) {
+        const data = ir.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < len; i++) {
+          const t = i / sr;
+          // Exponential decay with mild high-frequency wall absorption
+          const env = Math.pow(1 - i / len, 2.75) * Math.exp(-t * 1.45);
+          const white = Math.random() * 2 - 1;
+          lp = lp * 0.62 + white * 0.38;
+          data[i] = lp * env * 0.42;
+        }
+        for (const [tapSec, gL, gR] of earlyTaps) {
+          const idx = Math.floor(tapSec * sr);
+          if (idx < len) data[idx] += (ch === 0 ? gL : gR) * 0.65;
+        }
+      }
+      return ir;
+    }
+
+    function createNoiseBuffer(audioCtx, durationSec = 3.0) {
+      const len = Math.floor(audioCtx.sampleRate * durationSec);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const out = buf.getChannelData(0);
+      // Pink-ish warm noise for wind, footsteps, impacts
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.950 * b2 + w * 0.048;
+        out[i] = clamp((b0 + b1 + b2 + w * 0.18) * 1.6, -1, 1);
+      }
+      return buf;
+    }
+
+    function preloadVoices() {
+      if (!ctx || voLoadPromise) return voLoadPromise;
+      voLoadPromise = Promise.all(
+        Object.entries(VO_FILES).map(async ([key, url]) => {
+          try {
+            const resp = await fetch(url);
+            if (!resp.ok) return;
+            const arr = await resp.arrayBuffer();
+            const decoded = await ctx.decodeAudioData(arr);
+            voBuffers.set(key, decoded);
+          } catch {
+            // Ignore decode errors in restricted/offline contexts
+          }
+        })
+      );
+      return voLoadPromise;
+    }
 
     function init() {
       if (ctx) return;
@@ -149,44 +258,413 @@
       if (!AudioCtx) return;
       ctx = new AudioCtx();
 
+      // Master bus with cinema dynamics limiter so jump-scare hits hard without harsh clipping
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -10;
+      compressor.knee.value = 12;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.18;
+      compressor.connect(ctx.destination);
+
       masterGain = ctx.createGain();
       masterGain.gain.value = 0;
-      masterGain.connect(ctx.destination);
+      masterGain.connect(compressor);
 
-      // Sub-bass corridor drone (48Hz + 51.5Hz eerie beating)
+      dryBus = ctx.createGain();
+      dryBus.gain.value = 1.0;
+      dryBus.connect(masterGain);
+
+      // Wet tiled hospital corridor convolution reverb bus
+      reverbNode = ctx.createConvolver();
+      reverbNode.buffer = createCorridorImpulse(ctx, 2.65);
+      const revHp = ctx.createBiquadFilter();
+      revHp.type = 'highpass';
+      revHp.frequency.value = 210;
+      const revLp = ctx.createBiquadFilter();
+      revLp.type = 'lowpass';
+      revLp.frequency.value = 4200;
+      reverbGain = ctx.createGain();
+      reverbGain.gain.value = 0.85;
+      reverbNode.connect(revHp);
+      revHp.connect(revLp);
+      revLp.connect(reverbGain);
+      reverbGain.connect(masterGain);
+
+      noiseBuffer = createNoiseBuffer(ctx, 3.0);
+
+      // 1. Deep oppressive sub-bass corridor drone (41Hz + 43.8Hz eerie binaural beating)
       droneGain = ctx.createGain();
-      droneGain.gain.value = 0.22;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 180;
-      droneGain.connect(filter);
-      filter.connect(masterGain);
+      droneGain.gain.value = 0.14;
+      const droneLp = ctx.createBiquadFilter();
+      droneLp.type = 'lowpass';
+      droneLp.frequency.value = 145;
+      droneGain.connect(droneLp);
+      droneLp.connect(dryBus);
 
-      [46, 49.4, 92.2].forEach((freq, idx) => {
+      [
+        [41.0, 'sawtooth', 0.13, -0.35],
+        [43.6, 'sawtooth', 0.13, 0.35],
+        [82.4, 'triangle', 0.06, 0.0],
+      ].forEach(([freq, type, vol, pan]) => {
         const osc = ctx.createOscillator();
-        osc.type = idx === 2 ? 'triangle' : 'sawtooth';
+        osc.type = type;
         osc.frequency.value = freq;
         const g = ctx.createGain();
-        g.gain.value = idx === 2 ? 0.08 : 0.14;
+        g.gain.value = vol;
+        const pNode = ctx.createStereoPanner();
+        pNode.pan.value = pan;
         osc.connect(g);
-        g.connect(droneGain);
+        g.connect(pNode);
+        pNode.connect(droneGain);
         osc.start();
       });
 
-      // Cold fluorescent tube buzz (120Hz filtered saw)
+      // 2. Cold fluorescent tube 120Hz/240Hz electrical hum
       humGain = ctx.createGain();
-      humGain.gain.value = 0.025;
-      const humFilter = ctx.createBiquadFilter();
-      humFilter.type = 'bandpass';
-      humFilter.frequency.value = 240;
-      humFilter.Q.value = 8;
+      humGain.gain.value = 0.022;
+      const humBp = ctx.createBiquadFilter();
+      humBp.type = 'bandpass';
+      humBp.frequency.value = 240;
+      humBp.Q.value = 7;
       const humOsc = ctx.createOscillator();
       humOsc.type = 'sawtooth';
       humOsc.frequency.value = 120;
-      humOsc.connect(humFilter);
-      humFilter.connect(humGain);
-      humGain.connect(masterGain);
+      humOsc.connect(humBp);
+      humBp.connect(humGain);
+      humGain.connect(dryBus);
       humOsc.start();
+
+      // 3. Scene 4 Left-Ear Cold Night Wind howling through barred window
+      windGain = ctx.createGain();
+      windGain.gain.value = 0.0001;
+      const windSrc = ctx.createBufferSource();
+      windSrc.buffer = noiseBuffer;
+      windSrc.loop = true;
+      const windBp = ctx.createBiquadFilter();
+      windBp.type = 'bandpass';
+      windBp.frequency.value = 390;
+      windBp.Q.value = 3.2;
+      // Slow eerie wind pitch LFO
+      const windLfo = ctx.createOscillator();
+      windLfo.frequency.value = 0.18;
+      const windLfoGain = ctx.createGain();
+      windLfoGain.gain.value = 140;
+      windLfo.connect(windLfoGain);
+      windLfoGain.connect(windBp.frequency);
+      windLfo.start();
+      const windPan = ctx.createStereoPanner();
+      windPan.pan.value = -0.72; // Matches billowing curtain on left!
+      windSrc.connect(windBp);
+      windBp.connect(windGain);
+      windGain.connect(windPan);
+      windPan.connect(dryBus);
+      windPan.connect(reverbNode);
+      windSrc.start();
+
+      preloadVoices();
+    }
+
+    function stopActiveVo(fadeSec = 0.14) {
+      if (!activeVo || !ctx) return;
+      const { src, ghostSrc, gain } = activeVo;
+      const now = ctx.currentTime;
+      try {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+        src.stop(now + fadeSec + 0.03);
+        if (ghostSrc) ghostSrc.stop(now + fadeSec + 0.03);
+      } catch {
+        // Already stopped
+      }
+      activeVo = null;
+    }
+
+    function playVo(key, {
+      gain = 0.95,
+      panStart = 0,
+      panEnd = panStart,
+      panSweepSec = 3.5,
+      reverbSend = 0.36,
+      ghostDouble = false,
+      interrupt = true,
+      fadePrevSec = 0.16,
+      highPassHz = 95,
+    } = {}) {
+      if (!enabled || !ctx || !dryBus) return;
+      const buf = voBuffers.get(key);
+      if (!buf) {
+        // If still decoding on first click, play immediately once ready
+        if (voLoadPromise) {
+          voLoadPromise.then(() => {
+            if (enabled && voBuffers.has(key) && playedCues.has(key)) {
+              playVo(key, { gain, panStart, panEnd, panSweepSec, reverbSend, ghostDouble, interrupt, fadePrevSec, highPassHz });
+            }
+          });
+        }
+        return;
+      }
+
+      if (interrupt) stopActiveVo(fadePrevSec);
+      const now = ctx.currentTime;
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      // Subtle close-mic voice EQ clarity
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = highPassHz;
+
+      const voGain = ctx.createGain();
+      voGain.gain.setValueAtTime(0.001, now);
+      voGain.gain.linearRampToValueAtTime(gain, now + 0.025);
+
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(panStart, now);
+      if (panEnd !== panStart) {
+        panner.pan.linearRampToValueAtTime(panEnd, now + Math.min(buf.duration, panSweepSec));
+      }
+
+      const drySend = ctx.createGain();
+      drySend.gain.value = 1.0;
+      const wetSend = ctx.createGain();
+      wetSend.gain.value = reverbSend;
+
+      src.connect(hp);
+      hp.connect(voGain);
+      voGain.connect(panner);
+      panner.connect(drySend);
+      drySend.connect(dryBus);
+      panner.connect(wetSend);
+      wetSend.connect(reverbNode);
+
+      // Optional spectral eerie detuned whisper ghost double (opposite ear / slightly delayed!)
+      let ghostSrc = null;
+      if (ghostDouble) {
+        ghostSrc = ctx.createBufferSource();
+        ghostSrc.buffer = buf;
+        ghostSrc.playbackRate.value = 0.945; // Eerie lowered spectral twin
+        const gBp = ctx.createBiquadFilter();
+        gBp.type = 'bandpass';
+        gBp.frequency.value = 1650;
+        gBp.Q.value = 1.1;
+        const gGain = ctx.createGain();
+        gGain.gain.value = gain * 0.34;
+        const gPan = ctx.createStereoPanner();
+        gPan.pan.setValueAtTime(-panStart * 0.75, now);
+        if (panEnd !== panStart) {
+          gPan.pan.linearRampToValueAtTime(-panEnd * 0.75, now + Math.min(buf.duration, panSweepSec));
+        }
+        ghostSrc.connect(gBp);
+        gBp.connect(gGain);
+        gGain.connect(gPan);
+        gPan.connect(reverbNode);
+        ghostSrc.start(now + 0.065);
+      }
+
+      src.start(now);
+      const handle = { key, src, ghostSrc, gain: voGain };
+      activeVo = handle;
+      src.onended = () => {
+        if (activeVo === handle) activeVo = null;
+      };
+    }
+
+    // Wet terrazzo footstep Foley synced live to user scroll!
+    function triggerFootstep(intensity = 1.0) {
+      if (!enabled || !ctx || !noiseBuffer) return;
+      const now = ctx.currentTime;
+      stepSide *= -1;
+      const pan = stepSide * 0.16;
+
+      // 1. Hollow heel thud on wet concrete
+      const thudOsc = ctx.createOscillator();
+      const thudGain = ctx.createGain();
+      thudOsc.type = 'triangle';
+      thudOsc.frequency.setValueAtTime(128 + Math.random() * 24, now);
+      thudOsc.frequency.exponentialRampToValueAtTime(42, now + 0.085);
+      thudGain.gain.setValueAtTime(0.14 * intensity, now);
+      thudGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
+
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      thudOsc.connect(thudGain);
+      thudGain.connect(panner);
+
+      // 2. Damp terrazzo water squelch / shoe grit
+      const grit = ctx.createBufferSource();
+      grit.buffer = noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1950 + Math.random() * 900;
+      bp.Q.value = 2.6;
+      const gg = ctx.createGain();
+      gg.gain.setValueAtTime(0.001, now);
+      gg.gain.linearRampToValueAtTime(0.085 * intensity, now + 0.015);
+      gg.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+      grit.connect(bp);
+      bp.connect(gg);
+      gg.connect(panner);
+
+      const wet = ctx.createGain();
+      wet.gain.value = 0.52;
+      panner.connect(dryBus);
+      panner.connect(wet);
+      wet.connect(reverbNode);
+
+      thudOsc.start(now);
+      thudOsc.stop(now + 0.12);
+      grit.start(now, Math.random() * 1.8, 0.13);
+    }
+
+    // Distant spatial water droplet plinking in dark side wards
+    function triggerWaterDrip() {
+      if (!enabled || !ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const baseF = 880 + Math.random() * 520;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseF, now);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 2.15, now + 0.042);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.055 + Math.random() * 0.035, now + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.055);
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = (Math.random() * 1.7) - 0.85;
+      const wet = ctx.createGain();
+      wet.gain.value = 0.9;
+      osc.connect(g);
+      g.connect(panner);
+      panner.connect(dryBus);
+      panner.connect(wet);
+      wet.connect(reverbNode);
+      osc.start(now);
+      osc.stop(now + 0.065);
+    }
+
+    // Fluorescent electrical tube buzz crackle impulse
+    function triggerFluorescentCrackle() {
+      if (!enabled || !ctx || !noiseBuffer) return;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 3400 + Math.random() * 1400;
+      bp.Q.value = 4.5;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.045);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(dryBus);
+      g.connect(reverbNode);
+      src.start(now, Math.random() * 2.0, 0.06);
+    }
+
+    // Two-part physiological chest heartbeat ("lub-dub") accelerating near the door slit
+    function triggerHeartbeat(strength = 0.5) {
+      if (!enabled || !ctx) return;
+      const now = ctx.currentTime;
+      const beat = (delay, startHz, endHz, vol) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(startHz, now + delay);
+        osc.frequency.exponentialRampToValueAtTime(endHz, now + delay + 0.14);
+        g.gain.setValueAtTime(0.001, now + delay);
+        g.gain.linearRampToValueAtTime(vol * strength, now + delay + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + delay + 0.18);
+        osc.connect(g);
+        g.connect(dryBus);
+        osc.start(now + delay);
+        osc.stop(now + delay + 0.2);
+      };
+      beat(0, 66, 30, 0.44);
+      beat(0.175, 54, 27, 0.30);
+    }
+
+    // Scene 5 right-ear rusty iron chain clink
+    function triggerChainClink() {
+      if (!enabled || !ctx) return;
+      const now = ctx.currentTime;
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = 0.68; // Matches iron exit gate on the right!
+      const wet = ctx.createGain();
+      wet.gain.value = 0.65;
+      panner.connect(dryBus);
+      panner.connect(wet);
+      wet.connect(reverbNode);
+
+      [1480, 2190, 3140].forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = f + Math.random() * 140;
+        const d = idx * 0.028;
+        g.gain.setValueAtTime(0.0008, now + d);
+        g.gain.linearRampToValueAtTime(0.028, now + d + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0004, now + d + 0.16);
+        osc.connect(g);
+        g.connect(panner);
+        osc.start(now + d);
+        osc.stop(now + d + 0.18);
+      });
+    }
+
+    function updateUiLabels() {
+      const label = enabled ? '沉浸配音已开' : '开启沉浸配音';
+      btnAudio.setAttribute('aria-pressed', String(enabled));
+      btnAudio.textContent = label;
+      if (btnCoverAudio) {
+        btnCoverAudio.setAttribute('aria-pressed', String(enabled));
+        btnCoverAudio.textContent = enabled ? '沉浸配音已开启 · 向下滚动进入幽廊' : '佩戴耳机 · 开启沉浸配音';
+      }
+    }
+
+    function triggerSceneCueForP(p) {
+      if (!enabled) return;
+      if (p < 0.135 && !playedCues.has('s1Enter')) {
+        playedCues.add('s1Enter');
+        playVo('s1Enter', { gain: 0.92, panStart: 0.0, reverbSend: 0.38 });
+      } else if (p >= 0.225 && p < 0.360 && !playedCues.has('s2Corridor')) {
+        playedCues.add('s2Corridor');
+        playVo('s2Corridor', { gain: 0.94, panStart: -0.08, panEnd: 0.06, panSweepSec: 5.0, reverbSend: 0.44 });
+      } else if (p >= 0.440 && p < 0.498 && !playedCues.has('s3Pre')) {
+        playedCues.add('s3Pre');
+        playVo('s3Pre', { gain: 0.96, panStart: -0.05, reverbSend: 0.36 });
+      } else if (p >= 0.502 && p < 0.543 && !playedCues.has('s3GhostLurk')) {
+        playedCues.add('s3GhostLurk');
+        // Spine-chilling close-mic binaural neck-brush whisper sweeping LEFT -> RIGHT ear!
+        playVo('s3GhostLurk', {
+          gain: 1.05,
+          panStart: -0.84,
+          panEnd: 0.84,
+          panSweepSec: 3.6,
+          reverbSend: 0.56,
+          ghostDouble: true,
+          fadePrevSec: 0.25,
+          highPassHz: 140,
+        });
+      } else if (p >= 0.742 && p < 0.835 && !playedCues.has('s4Aftermath')) {
+        playedCues.add('s4Aftermath');
+        playVo('s4Aftermath', { gain: 0.96, panStart: 0.0, reverbSend: 0.38 });
+      } else if (p >= 0.908 && !playedCues.has('s5Finale')) {
+        playedCues.add('s5Finale');
+        // Final ice-cold ASMR whisper right next to your RIGHT ear behind you!
+        playVo('s5Finale', {
+          gain: 1.02,
+          panStart: 0.76,
+          panEnd: 0.88,
+          panSweepSec: 4.0,
+          reverbSend: 0.48,
+          ghostDouble: true,
+          highPassHz: 140,
+        });
+      }
     }
 
     function setEnabled(next) {
@@ -195,100 +673,247 @@
         init();
         if (ctx && ctx.state === 'suspended') ctx.resume();
         if (masterGain && ctx) {
-          masterGain.gain.setTargetAtTime(0.65, ctx.currentTime, 0.25);
+          masterGain.gain.setTargetAtTime(0.86, ctx.currentTime, 0.18);
         }
-      } else if (masterGain && ctx) {
-        masterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+        lastPForSteps = currentP;
+        const nowMs = performance.now();
+        nextDripMs = nowMs + 1400;
+        nextCrackleMs = nowMs + 900;
+        nextHeartbeatMs = nowMs + 250;
+        nextChainMs = nowMs + 1200;
+        // Immediately speak the current scene's opening cue once audio buffer is ready
+        triggerSceneCueForP(currentP);
+      } else {
+        stopActiveVo(0.12);
+        if (masterGain && ctx) {
+          masterGain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+        }
       }
-      btnAudio.setAttribute('aria-pressed', String(enabled));
-      btnAudio.textContent = enabled ? '声效已开' : '开启声效';
+      updateUiLabels();
     }
 
-    function updateTension(p) {
-      if (!enabled || !ctx || !droneGain || !humGain) return;
-      const tension = smoothstep(0.18, 0.54, p) * (1 - smoothstep(0.69, 0.75, p));
-      droneGain.gain.setTargetAtTime(0.16 + tension * 0.24, ctx.currentTime, 0.08);
-      humGain.gain.setTargetAtTime(0.015 + tension * 0.045, ctx.currentTime, 0.08);
+    function resetCues() {
+      playedCues.clear();
+      stopActiveVo(0.1);
+      lastPForSteps = currentP;
+    }
+
+    function updateSceneAudio(p, nowMs) {
+      if (!enabled || !ctx || !droneGain || !humGain || !windGain) return;
+
+      // Dynamic tension curve across scenes
+      const corridorTension = smoothstep(0.15, 0.54, p) * (1 - smoothstep(0.68, 0.74, p));
+      const inAftermath = smoothstep(0.72, 0.76, p) * (1 - smoothstep(0.84, 0.89, p));
+      const inCorridorFluorescent = (1 - smoothstep(0.38, 0.45, p));
+
+      droneGain.gain.setTargetAtTime(0.11 + corridorTension * 0.25, ctx.currentTime, 0.08);
+      humGain.gain.setTargetAtTime(0.026 * inCorridorFluorescent + corridorTension * 0.015, ctx.currentTime, 0.08);
+      windGain.gain.setTargetAtTime(0.0001 + inAftermath * 0.13, ctx.currentTime, 0.22);
+
+      // Voiceover narrative & whisper cues
+      triggerSceneCueForP(p);
+
+      // Scroll-velocity-synced wet terrazzo footsteps (walking corridors S1, S2, S3A, S4, S5)
+      const dp = Math.abs(p - lastPForSteps);
+      lastPForSteps = p;
+      const inWalkZone = p < 0.542 || p > 0.745;
+      if (inWalkZone && dp > 0.0002 && dp < 0.08) {
+        stepAccum += dp;
+        if (stepAccum >= 0.022 && nowMs - lastStepMs > 260) {
+          stepAccum = 0;
+          lastStepMs = nowMs;
+          triggerFootstep(clamp(0.75 + dp * 14, 0.75, 1.25));
+        }
+      } else if (dp >= 0.08) {
+        stepAccum = 0;
+      }
+
+      // Spatial water drips in damp corridors (S1, S2, S3A, S5)
+      if ((p < 0.53 || p > 0.89) && nowMs >= nextDripMs) {
+        triggerWaterDrip();
+        nextDripMs = nowMs + 2200 + Math.random() * 3400;
+      }
+
+      // Fluorescent electrical crackles in Scenes 1-2
+      if (p < 0.39 && nowMs >= nextCrackleMs) {
+        triggerFluorescentCrackle();
+        nextCrackleMs = nowMs + 1400 + Math.random() * 3200;
+      }
+
+      // Accelerating physiological heartbeat ("lub-dub") as viewer closes in on dark door slit!
+      if (p >= 0.435 && p < 0.545 && nowMs >= nextHeartbeatMs) {
+        const fear = invLerp(0.435, 0.545, p);
+        triggerHeartbeat(lerp(0.42, 1.0, fear));
+        const intervalMs = lerp(940, 460, fear); // 64 BPM -> 130 BPM!
+        nextHeartbeatMs = nowMs + intervalMs;
+      }
+
+      // Distant right-ear iron chain clink in Finale
+      if (p >= 0.90 && nowMs >= nextChainMs) {
+        triggerChainClink();
+        nextChainMs = nowMs + 3200 + Math.random() * 4200;
+      }
     }
 
     function triggerJumpScare() {
       if (!enabled || !ctx || !masterGain || isReducedMotion()) return;
       const now = ctx.currentTime;
 
-      // 1. Sub-bass impact slam (85Hz -> 28Hz)
+      // 0. Instant ghost shriek voiceover cutting straight through silence!
+      playedCues.add('s3ScareShriek');
+      playVo('s3ScareShriek', {
+        gain: 1.22,
+        panStart: 0.0,
+        reverbSend: 0.46,
+        ghostDouble: true,
+        interrupt: true,
+        fadePrevSec: 0.02,
+        highPassHz: 110,
+      });
+
+      // 1. Massive 36Hz Sub-Bass Chest Slam
       const subOsc = ctx.createOscillator();
       const subGain = ctx.createGain();
       subOsc.type = 'sine';
-      subOsc.frequency.setValueAtTime(92, now);
-      subOsc.frequency.exponentialRampToValueAtTime(26, now + 0.55);
-      subGain.gain.setValueAtTime(0.95, now);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+      subOsc.frequency.setValueAtTime(108, now);
+      subOsc.frequency.exponentialRampToValueAtTime(26, now + 0.58);
+      subGain.gain.setValueAtTime(1.05, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
       subOsc.connect(subGain);
-      subGain.connect(masterGain);
+      subGain.connect(dryBus);
       subOsc.start(now);
-      subOsc.stop(now + 0.9);
+      subOsc.stop(now + 1.0);
 
-      // 2. Dissonant metallic screech chord (cluster of detuned high saws)
-      [690, 738, 1340, 1985].forEach((freq, i) => {
+      // 2. Bowed Metal Waterphone Horror Shriek (FM inharmonic dissonant cluster)
+      [742, 1188, 1763, 2410].forEach((freq, i) => {
         const osc = ctx.createOscillator();
+        const mod = ctx.createOscillator();
+        const modGain = ctx.createGain();
         const g = ctx.createGain();
         const bp = ctx.createBiquadFilter();
+        const panner = ctx.createStereoPanner();
+
         osc.type = i % 2 === 0 ? 'sawtooth' : 'square';
         osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * (i % 2 === 0 ? 1.18 : 0.82), now + 0.62);
+        osc.frequency.exponentialRampToValueAtTime(freq * (i % 2 === 0 ? 1.24 : 0.84), now + 0.72);
+
+        mod.frequency.value = 28 + i * 11;
+        modGain.gain.value = 65;
+        mod.connect(modGain);
+        modGain.connect(osc.frequency);
+
         bp.type = 'bandpass';
-        bp.frequency.value = freq * 1.1;
-        bp.Q.value = 2.4;
+        bp.frequency.value = freq * 1.08;
+        bp.Q.value = 2.8;
+        panner.pan.value = (i % 2 === 0 ? -0.55 : 0.55);
+
         g.gain.setValueAtTime(0.001, now);
-        g.gain.linearRampToValueAtTime(0.24, now + 0.018);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+        g.gain.linearRampToValueAtTime(0.22, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+
         osc.connect(bp);
         bp.connect(g);
-        g.connect(masterGain);
+        g.connect(panner);
+        panner.connect(dryBus);
+        panner.connect(reverbNode);
+
+        mod.start(now);
         osc.start(now);
-        osc.stop(now + 0.75);
+        mod.stop(now + 0.88);
+        osc.stop(now + 0.88);
       });
 
-      // 3. Harsh white-noise burst
-      const bufSize = Math.floor(ctx.sampleRate * 0.48);
-      const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-      const out = noiseBuf.getChannelData(0);
-      for (let i = 0; i < bufSize; i++) out[i] = Math.random() * 2 - 1;
-      const src = ctx.createBufferSource();
-      src.buffer = noiseBuf;
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.value = 950;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.42, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-      src.connect(hp);
-      hp.connect(ng);
-      ng.connect(masterGain);
-      src.start(now);
+      // 3. Sharp Metallic Impact Burst into corridor reverb
+      if (noiseBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 780;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.56, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+        src.connect(hp);
+        hp.connect(ng);
+        ng.connect(dryBus);
+        ng.connect(reverbNode);
+        src.start(now, 0, 0.56);
+      }
+
+      // 4. Shell-Shock Post-Scare Ear-Ringing Tinnitus (3850Hz decaying softly across 3.8s!)
+      const ringOsc = ctx.createOscillator();
+      const ringGain = ctx.createGain();
+      ringOsc.type = 'sine';
+      ringOsc.frequency.value = 3850;
+      ringGain.gain.setValueAtTime(0.0001, now + 0.18);
+      ringGain.gain.linearRampToValueAtTime(0.052, now + 0.42);
+      ringGain.gain.exponentialRampToValueAtTime(0.0003, now + 4.1);
+      ringOsc.connect(ringGain);
+      ringGain.connect(dryBus);
+      ringOsc.start(now + 0.18);
+      ringOsc.stop(now + 4.2);
     }
 
     function triggerDoorSlam() {
       if (!enabled || !ctx || !masterGain || isReducedMotion()) return;
       const now = ctx.currentTime;
+
+      // 1. Heavy structural bass impact
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(115, now);
-      osc.frequency.exponentialRampToValueAtTime(34, now + 0.24);
-      g.gain.setValueAtTime(0.55, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.frequency.setValueAtTime(112, now);
+      osc.frequency.exponentialRampToValueAtTime(26, now + 0.34);
+      g.gain.setValueAtTime(0.82, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
       osc.connect(g);
-      g.connect(masterGain);
+      g.connect(dryBus);
+      g.connect(reverbNode);
       osc.start(now);
-      osc.stop(now + 0.3);
+      osc.stop(now + 0.45);
+
+      // 2. Heavy rusted steel clang harmonics echoing down corridor
+      [158, 311, 524, 890].forEach((freq) => {
+        const mOsc = ctx.createOscillator();
+        const mg = ctx.createGain();
+        mOsc.type = 'square';
+        mOsc.frequency.value = freq;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = freq;
+        bp.Q.value = 5.5;
+        mg.gain.setValueAtTime(0.12, now);
+        mg.gain.exponentialRampToValueAtTime(0.0006, now + 0.48);
+        mOsc.connect(bp);
+        bp.connect(mg);
+        mg.connect(reverbNode);
+        mOsc.start(now);
+        mOsc.stop(now + 0.52);
+      });
+
+      if (noiseBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 1400;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.42, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        src.connect(lp);
+        lp.connect(ng);
+        ng.connect(dryBus);
+        ng.connect(reverbNode);
+        src.start(now, 0.4, 0.3);
+      }
     }
 
     return {
       toggle: () => setEnabled(!enabled),
-      updateTension,
+      updateSceneAudio,
       triggerJumpScare,
       triggerDoorSlam,
+      resetCues,
     };
   })();
 
@@ -399,6 +1024,7 @@
 
     // -----------------------------------------------------------------------
     // 0. Bar-free Corner Header (strictly hidden & inert at p = 0)
+    //    Cover audio dock shows only at arrival (p <= 0.032) then yields to header
     // -----------------------------------------------------------------------
     const showHeader = p > 0.032;
     if (showHeader) {
@@ -409,6 +1035,10 @@
       header.classList.remove('is-visible');
       header.setAttribute('inert', '');
       header.setAttribute('aria-hidden', 'true');
+    }
+    if (coverAudioDock) {
+      coverAudioDock.classList.toggle('is-hidden', showHeader);
+      coverAudioDock.setAttribute('aria-hidden', String(showHeader));
     }
 
     // -----------------------------------------------------------------------
@@ -901,8 +1531,10 @@
     const opS5 = smoothstep(0.906, 0.932, p);
     setCopyBeat(copyS5, opS5, lerp(14, 0, invLerp(0.906, 0.955, p)));
 
-    // Update Web Audio tension dynamically
-    sound.updateTension(p);
+    // Update 3D spatial voiceover cues, footsteps, heartbeat & ambience
+    if (!IS_SCREENSHOT) {
+      sound.updateSceneAudio(p, nowMs);
+    }
     prevRenderedP = p;
   }
 
@@ -927,6 +1559,9 @@
 
   // Buttons & Native <dialog> wiring
   btnAudio.addEventListener('click', () => sound.toggle());
+  if (btnCoverAudio) {
+    btnCoverAudio.addEventListener('click', () => sound.toggle());
+  }
 
   function openArchive() {
     if (!archiveDialog.open) archiveDialog.showModal();
@@ -952,6 +1587,7 @@
     currentP = clamped;
     targetP = clamped;
     prevRenderedP = clamped;
+    sound.resetCues();
     scrollToP(clamped, false);
     renderStage(clamped);
   }
