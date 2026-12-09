@@ -294,6 +294,9 @@
 
   // =========================================================================
   // Visibility & GPU Layer Hygiene Helpers
+  // IMPORTANT: Child images use 'inherit' (never explicit 'visible') so that
+  // hiding a parent .scene-group ALWAYS hides all descendants in CSS, even
+  // during fast backward scrolling or jump-to-top resets.
   // =========================================================================
   function setLayerVisible(el, visible) {
     if (visible) {
@@ -305,14 +308,15 @@
         el.style.visibility = 'hidden';
         el.style.willChange = 'auto';
         el.style.filter = 'none';
+        el.style.clipPath = 'none';
       }
     }
   }
 
   function setImgVisible(img, visible) {
     if (visible) {
-      if (img.style.visibility !== 'visible') {
-        img.style.visibility = 'visible';
+      if (img.style.visibility !== 'inherit' && img.style.visibility !== '') {
+        img.style.visibility = 'inherit';
       }
     } else {
       if (img.style.visibility !== 'hidden') {
@@ -476,8 +480,8 @@
       const s2Reveal = t1Out < 0.995 ? lerp(0.05, 1, easeOutQuart(t1Out)) : 1;
       scene2.style.filter = s2Reveal < 0.995 ? `brightness(${s2Reveal.toFixed(3)})` : 'none';
 
-      // Cull s2-mid & s2-near once T2 pillar passes the right half (keeps <= 6 textures!)
-      const s2FgVisible = p < 0.398;
+      // Cull s2-mid & s2-near right behind T2 pillar's opaque spine (keeps <= 6 textures, zero pop!)
+      const s2FgVisible = p < 0.384;
       setImgVisible(s2Mid, s2FgVisible);
       setImgVisible(s2Near, s2FgVisible);
 
@@ -500,6 +504,9 @@
         const nearScale = lerp(1.06, 1.24, s2Local);
         s2Near.style.transform = `translate3d(${nearTx.toFixed(2)}%, ${nearTy.toFixed(2)}%, 0) scale(${nearScale.toFixed(4)})`;
       }
+    } else {
+      setImgVisible(s2Mid, false);
+      setImgVisible(s2Near, false);
     }
 
     // -----------------------------------------------------------------------
@@ -542,8 +549,8 @@
         scene3.style.clipPath = 'none';
       }
 
-      // Keep <= 6 textures during T2 start: reveal s3-near once s2 fg culls at 0.398
-      const s3NearVisible = p >= 0.398;
+      // Keep <= 6 textures during T2: reveal s3-near right behind pillar's solid spine as s2 fg culls
+      const s3NearVisible = p >= 0.384;
       setImgVisible(s3Near, s3NearVisible);
 
       // Tension progress (slow oppressive approach toward dark doorway slit 0.435..0.545)
@@ -707,6 +714,13 @@
         setImgVisible(s3ScareCyan, false);
         setImgVisible(s3ScareRed, false);
       }
+    } else {
+      setImgVisible(s3Near, false);
+      setImgVisible(s3Scare, false);
+      setImgVisible(s3ScareCyan, false);
+      setImgVisible(s3ScareRed, false);
+      scareBurstStart = -1;
+      if (p < 0.51) scareArmed = true;
     }
 
     // Subtle cold cyan fluorescent corridor flicker in Scenes 1-3 pre-scare
@@ -776,8 +790,8 @@
     setLayerVisible(scene4, s4Active);
     if (s4Active) {
       const s4Local = invLerp(0.745, 0.840, p);
-      // Cull s4-mid & s4-near once horizontal lintel clears upper half (p > 0.872)
-      const s4FgVisible = p < 0.872;
+      // Cull s4-mid & s4-near right as horizontal lintel bottom edge passes viewport floor (zero pop!)
+      const s4FgVisible = p < 0.882;
       setImgVisible(s4Mid, s4FgVisible);
       setImgVisible(s4Near, s4FgVisible);
 
@@ -802,6 +816,9 @@
         s4Near.style.transform = `translate3d(${Math.min(0, nearTx).toFixed(2)}%, ${nearTy.toFixed(2)}%, 0) scale(${nearScale.toFixed(4)})`;
         s4Near.style.filter = !reduced ? 'blur(0.9px)' : 'none';
       }
+    } else {
+      setImgVisible(s4Mid, false);
+      setImgVisible(s4Near, false);
     }
 
     // -----------------------------------------------------------------------
@@ -834,8 +851,8 @@
         scene5.style.clipPath = 'none';
       }
 
-      // Keep <= 6 textures during T4 start: s5-mid activates once s4 fg culls at 0.872
-      const s5MidVisible = p >= 0.872;
+      // Keep <= 6 textures during T4: s5-mid activates behind solid lintel right as s4 fg culls
+      const s5MidVisible = p >= 0.882;
       setImgVisible(s5Mid, s5MidVisible);
 
       const s5Local = invLerp(0.900, 1.000, p);
@@ -857,6 +874,8 @@
       const nearTy = lerp(2.0, 0, s5Local) + py * 1.4;
       const nearScale = lerp(1.14, 1.03, s5Local);
       s5Near.style.transform = `translate3d(${Math.min(0, nearTx).toFixed(2)}%, ${Math.max(0, nearTy).toFixed(2)}%, 0) scale(${nearScale.toFixed(4)})`;
+    } else {
+      setImgVisible(s5Mid, false);
     }
 
     // -----------------------------------------------------------------------
@@ -925,12 +944,22 @@
     renderStage(currentP);
   });
 
+  function jumpCleanToP(nextP) {
+    const clamped = clamp01(nextP);
+    scareBurstStart = -1;
+    scareArmed = clamped < 0.545;
+    doorSlamArmed = clamped < 0.708;
+    currentP = clamped;
+    targetP = clamped;
+    prevRenderedP = clamped;
+    scrollToP(clamped, false);
+    renderStage(clamped);
+  }
+
   function replayFromTop(e) {
     if (e) e.preventDefault();
     if (archiveDialog.open) archiveDialog.close();
-    scareArmed = true;
-    doorSlamArmed = true;
-    scrollToP(0, true);
+    jumpCleanToP(0);
   }
 
   brandHome.addEventListener('click', replayFromTop);
@@ -939,21 +968,25 @@
 
   btnJumpScareEntry.addEventListener('click', () => {
     archiveDialog.close();
-    scareArmed = true;
-    doorSlamArmed = true;
-    scrollToP(0.475, true);
+    jumpCleanToP(0.475);
   });
+
+  let lastTickMs = performance.now();
 
   function tick(now) {
     if (IS_SCREENSHOT) return;
 
-    // Gentle scroll smoothing unless reduced-motion is active
-    const smoothRate = isReducedMotion() ? 1 : 0.16;
-    currentP += (targetP - currentP) * smoothRate;
-    if (Math.abs(targetP - currentP) < 0.00008) currentP = targetP;
+    const dt = Math.min(0.1, Math.max(0.001, (now - lastTickMs) / 1000));
+    lastTickMs = now;
 
-    ptrX += (ptrTargetX - ptrX) * 0.08;
-    ptrY += (ptrTargetY - ptrY) * 0.08;
+    // Frame-rate-independent smooth damping unless reduced-motion is active
+    const smoothRate = isReducedMotion() ? 1 : (1 - Math.exp(-16 * dt));
+    currentP += (targetP - currentP) * smoothRate;
+    if (Math.abs(targetP - currentP) < 0.0001) currentP = targetP;
+
+    const ptrRate = 1 - Math.exp(-9 * dt);
+    ptrX += (ptrTargetX - ptrX) * ptrRate;
+    ptrY += (ptrTargetY - ptrY) * ptrRate;
 
     renderStage(currentP, now);
     requestAnimationFrame(tick);
