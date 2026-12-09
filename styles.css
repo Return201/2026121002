@@ -1,0 +1,764 @@
+/* ==========================================================================
+   幽廊 (THE CORRIDOR) — 4K Multi-Plane 2.5D Horror Parallax & Jump-Scare
+   Tokens avoid pure #000000 and #ffffff; optimized for 16:9, 16:10 & mobile.
+   ========================================================================== */
+
+:root {
+  --void: #070b0f;
+  --slate-950: #0b1217;
+  --slate-900: #111c23;
+  --ink-bone: #eaf2f4;
+  --ink-mist: #cfdfe4;
+  --ink-dim: #9ab2ba;
+  --cold-cyan: #82c6d4;
+  --flash-pale: #eef7fb;
+  --border-subtle: rgba(190, 220, 230, 0.26);
+  --border-strong: rgba(218, 236, 242, 0.56);
+  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background-color: var(--void);
+  color: var(--ink-bone);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-color: var(--void);
+  color: var(--ink-bone);
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+
+.svg-defs {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Scroll Track Spacer — drives reversible p in [0, 1] */
+.scroll-spacer {
+  position: relative;
+  width: 100%;
+  height: 760vh;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   Boot Loader
+   ========================================================================== */
+.stage-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  background-color: var(--void);
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+
+.stage-loader.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body.screenshot-mode .stage-loader {
+  display: none !important;
+}
+
+.loader-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+}
+
+.loader-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 4vw, 3.2rem);
+  font-weight: 700;
+  letter-spacing: 0.45em;
+  text-indent: 0.45em;
+  color: var(--ink-bone);
+}
+
+.loader-bar {
+  width: min(220px, 56vw);
+  height: 2px;
+  background: rgba(164, 200, 212, 0.2);
+  overflow: hidden;
+}
+
+.loader-bar span {
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: var(--cold-cyan);
+  transition: width 0.25s ease;
+}
+
+.loader-note {
+  font-size: 0.85rem;
+  letter-spacing: 0.14em;
+  color: var(--ink-dim);
+}
+
+/* ==========================================================================
+   Bar-Free Minimal Corner Header (Hidden at p = 0)
+   ========================================================================== */
+.corner-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(1.35rem, 2.8dvh, 2.2rem) clamp(1.5rem, 3.8vw, 3.4rem);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s ease, visibility 0.35s ease;
+}
+
+.corner-header.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.brand-mark {
+  pointer-events: auto;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, min(1.5vw, 2.5dvh), 1.45rem);
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: var(--ink-bone);
+  text-decoration: none;
+  padding: 0.42rem 0.9rem 0.42rem 1.05rem;
+  background: rgba(8, 14, 19, 0.72);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.brand-mark:hover,
+.brand-mark:focus-visible {
+  border-color: var(--border-strong);
+  background: rgba(12, 22, 29, 0.9);
+  outline: none;
+}
+
+.corner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  pointer-events: auto;
+}
+
+.top-cta {
+  appearance: none;
+  font-family: var(--font-body);
+  font-size: clamp(0.84rem, min(0.95vw, 1.75dvh), 0.95rem);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--ink-bone);
+  background: rgba(8, 14, 19, 0.78);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  padding: 0.52rem 1.05rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.top-cta:hover,
+.top-cta:focus-visible {
+  background: rgba(15, 28, 36, 0.94);
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+.top-cta[aria-pressed="true"] {
+  background: rgba(24, 54, 64, 0.92);
+  border-color: var(--cold-cyan);
+  color: var(--ink-bone);
+}
+
+.top-cta--primary {
+  background: #14252e;
+  border-color: rgba(162, 212, 224, 0.48);
+}
+
+.top-cta--primary:hover,
+.top-cta--primary:focus-visible {
+  background: #1c3440;
+  border-color: var(--cold-cyan);
+}
+
+/* ==========================================================================
+   Fixed Stage + Shared 16:9 Overscan Cover Container
+   ========================================================================== */
+.viewport-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  background-color: var(--void);
+}
+
+.camera-rig {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform-origin: 50% 50%;
+}
+
+/* Shared 16:9 cover box with 8% overscan so edge-anchored cutouts stay locked
+   to z-scene across 16:10, 16:9, ultrawide, and portrait mobile viewports */
+.frame-169 {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(108vw, calc(108dvh * 16 / 9));
+  height: max(108dvh, calc(108vw * 9 / 16));
+  transform: translate3d(-50%, -50%, 0);
+  overflow: hidden;
+  background-color: var(--void);
+}
+
+.scene-group,
+.wipe-wrap {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.layer-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+
+/* Strict Z-order stacking inside the shared 16:9 container
+   Every physical transition barrier sits ABOVE both its outgoing & incoming scenes */
+#scene-1 { z-index: 10; }
+#scene-2 { z-index: 20; }
+#wipe-12-wrap { z-index: 24; }
+#scene-3 { z-index: 30; }
+#wipe-23-wrap { z-index: 34; }
+#scene-4 { z-index: 40; }
+#wipe-34-wrap { z-index: 44; }
+#scene-5 { z-index: 50; }
+#wipe-45-wrap { z-index: 54; }
+
+.z-scene { z-index: 1; }
+.cover-title-wrap { z-index: 2; }
+.z-mid { z-index: 3; }
+.z-near { z-index: 4; }
+.s3-focus-vignette { z-index: 5; }
+.scare-rig { z-index: 6; }
+.z-wipe { z-index: 10; }
+
+/* ==========================================================================
+   Monumental Z-Sandwiched Opening Cover Title (Scene 1)
+   Positioned behind s1-mid (wheelchair) & s1-near (steel doorway frame)
+   ========================================================================== */
+.cover-title-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 9.5%;
+  pointer-events: none;
+  transform-origin: 50% 45%;
+}
+
+.cover-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(46%, 820px);
+  font-family: var(--font-display);
+  font-size: clamp(4.6rem, min(12vw, 20.5dvh), 12.2rem);
+  font-weight: 900;
+  line-height: 1;
+  color: #e4f0f4;
+  letter-spacing: 0;
+  text-shadow: none;
+}
+
+.cover-char {
+  display: inline-block;
+  position: relative;
+}
+
+/* ==========================================================================
+   Scene 3: Center-Focus Vignette & High-Energy Jump-Scare Rig
+   ========================================================================== */
+.s3-focus-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 34% 46% at 54% 46%,
+    rgba(7, 11, 15, 0) 0%,
+    rgba(6, 10, 14, 0.36) 46%,
+    rgba(5, 8, 12, 0.88) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scare-rig {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% 45%;
+}
+
+.z-scare {
+  z-index: 3;
+  transform-origin: 50% 46%;
+}
+
+.scare-ghost {
+  z-index: 2;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transform-origin: 50% 46%;
+}
+
+.scare-ghost--cyan {
+  filter: sepia(1) hue-rotate(155deg) saturate(4.2) brightness(1.35);
+}
+
+.scare-ghost--red {
+  filter: sepia(1) hue-rotate(312deg) saturate(4.5) brightness(1.15);
+}
+
+/* ==========================================================================
+   Atmospheric & Jump-Scare Full-Viewport VFX Overlays
+   ========================================================================== */
+.vfx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vfx-cold-flicker {
+  z-index: 70;
+  background: radial-gradient(
+    ellipse 52% 45% at 50% 28%,
+    rgba(138, 212, 228, 0.14) 0%,
+    rgba(14, 34, 42, 0.04) 55%,
+    rgba(6, 10, 14, 0) 100%
+  );
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+
+.vfx-scare-flash {
+  z-index: 80;
+  background: radial-gradient(
+    circle at 50% 46%,
+    #f2f9fc 0%,
+    #d6ebf4 48%,
+    rgba(176, 214, 228, 0.85) 100%
+  );
+  opacity: 0;
+  mix-blend-mode: normal;
+}
+
+.vfx-scare-scanlines {
+  z-index: 82;
+  opacity: 0;
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(220, 242, 248, 0.14) 0px,
+      rgba(220, 242, 248, 0.14) 1px,
+      rgba(8, 13, 18, 0.34) 2px,
+      rgba(8, 13, 18, 0.34) 4px
+    );
+  mix-blend-mode: overlay;
+}
+
+/* ==========================================================================
+   Typography / Story Beats Overlay (Generous Margins + Natural High Contrast)
+   ========================================================================== */
+.copy-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  pointer-events: none;
+}
+
+.copy-beat {
+  position: absolute;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  max-width: min(32vw, 440px);
+}
+
+.copy-beat.is-active {
+  visibility: visible;
+}
+
+/* Soft feathered veil ONLY where image texture is marginally uneven; zero box edge */
+.copy-beat--s3-pre::before,
+.copy-beat--s3-scare::before {
+  content: "";
+  position: absolute;
+  inset: -38% -28%;
+  z-index: -1;
+  background: radial-gradient(
+    closest-side,
+    rgba(7, 12, 16, 0.88) 0%,
+    rgba(7, 12, 16, 0.62) 55%,
+    rgba(7, 12, 16, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.copy-beat--s3-scare::before {
+  inset: -65% -36%;
+  background: radial-gradient(
+    closest-side,
+    rgba(6, 10, 14, 0.94) 0%,
+    rgba(6, 10, 14, 0.72) 58%,
+    rgba(6, 10, 14, 0) 100%
+  );
+}
+
+/* Scene 2: Calm shadowed dark left plaster wall (strictly x: 3.5%..24.5%, clearing pale doorframe!) */
+.copy-beat--s2 {
+  left: clamp(1.6rem, 3.8vw, 3.6rem);
+  top: clamp(7.2rem, 24dvh, 14.5rem);
+  max-width: min(21vw, 290px);
+}
+
+/* Scene 3 Pre-Scare: Upper-right matte dark plaster wall (x: 62%..81%) */
+.copy-beat--s3-pre {
+  left: 62%;
+  top: clamp(6.6rem, 20dvh, 12.5rem);
+  max-width: min(21vw, 290px);
+}
+
+/* Scene 3 Peak Scare: Stark bottom-center film caption */
+.copy-beat--s3-scare {
+  left: 50%;
+  bottom: clamp(2.6rem, 7.5dvh, 5rem);
+  transform: translateX(-50%);
+  max-width: min(72vw, 620px);
+  text-align: center;
+}
+
+/* Scene 4 Aftermath: Wide dark concrete wall on upper right (x: 54%..89%) */
+.copy-beat--s4 {
+  left: 55%;
+  top: clamp(7rem, 23dvh, 14rem);
+  max-width: min(34vw, 450px);
+}
+
+/* Scene 5 Finale: Expansive calm dark concrete wall on left-center (x: 8%..51%) */
+.copy-beat--s5 {
+  left: clamp(2.6rem, 8.5vw, 7.8rem);
+  top: clamp(7.2rem, 24dvh, 14rem);
+  max-width: min(39vw, 490px);
+}
+
+.copy-beat--s5.is-active {
+  pointer-events: auto;
+}
+
+.beat-headline {
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, min(2.45vw, 4.4dvh), 2.65rem);
+  font-weight: 700;
+  line-height: 1.26;
+  letter-spacing: 0.04em;
+  text-wrap: balance;
+  color: var(--ink-bone);
+  text-shadow: none;
+  margin-bottom: clamp(0.75rem, 1.8dvh, 1.2rem);
+}
+
+.beat-headline--scare {
+  font-size: clamp(1.75rem, min(3.1vw, 5.2dvh), 3.1rem);
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: #f0f6f8;
+  margin-bottom: 0;
+}
+
+.beat-body {
+  font-family: var(--font-body);
+  font-size: clamp(0.95rem, min(1.08vw, 2.05dvh), 1.12rem);
+  font-weight: 400;
+  line-height: 1.75;
+  color: var(--ink-mist);
+  text-shadow: none;
+}
+
+/* Finale CTA Controls */
+.finale-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  margin-top: clamp(1.25rem, 2.8dvh, 2rem);
+}
+
+.finale-btn {
+  appearance: none;
+  font-family: var(--font-body);
+  font-size: clamp(0.88rem, min(1.0vw, 1.85dvh), 0.98rem);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  padding: 0.72rem 1.45rem;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.finale-btn--primary {
+  background: #dcebf0;
+  color: #0b141a;
+  border: 1px solid #dcebf0;
+}
+
+.finale-btn--primary:hover,
+.finale-btn--primary:focus-visible {
+  background: #eff7fa;
+  border-color: #eff7fa;
+  outline: none;
+}
+
+.finale-btn--ghost {
+  background: rgba(10, 18, 24, 0.84);
+  color: var(--ink-bone);
+  border: 1px solid rgba(188, 220, 230, 0.5);
+}
+
+.finale-btn--ghost:hover,
+.finale-btn--ghost:focus-visible {
+  background: rgba(20, 36, 46, 0.94);
+  border-color: var(--cold-cyan);
+  outline: none;
+}
+
+/* ==========================================================================
+   Native <dialog> Archive & Telemetry Modal
+   ========================================================================== */
+.archive-dialog {
+  margin: auto;
+  width: min(760px, 92vw);
+  max-height: 86dvh;
+  background: #0d161d;
+  color: var(--ink-bone);
+  border: 1px solid rgba(154, 200, 214, 0.34);
+  border-radius: 3px;
+  padding: 0;
+  overflow: auto;
+}
+
+.archive-dialog::backdrop {
+  background: rgba(5, 9, 13, 0.82);
+  backdrop-filter: blur(6px);
+}
+
+.dialog-shell {
+  padding: clamp(1.5rem, 3.2vw, 2.4rem);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 1px solid rgba(162, 202, 214, 0.18);
+  margin-bottom: 1.25rem;
+}
+
+.dialog-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink-bone);
+}
+
+.dialog-close {
+  appearance: none;
+  background: rgba(20, 36, 46, 0.88);
+  color: var(--ink-bone);
+  border: 1px solid var(--border-subtle);
+  border-radius: 2px;
+  padding: 0.44rem 0.95rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.dialog-close:hover,
+.dialog-close:focus-visible {
+  border-color: var(--cold-cyan);
+  background: #1b313e;
+  outline: none;
+}
+
+.dialog-intro {
+  font-size: 0.96rem;
+  line-height: 1.75;
+  color: var(--ink-mist);
+  margin-bottom: 1.35rem;
+}
+
+.dialog-intro code,
+.spec-card code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  color: #bce4ee;
+  background: rgba(22, 42, 54, 0.72);
+  padding: 0.1rem 0.36rem;
+  border-radius: 2px;
+}
+
+.dialog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.spec-card {
+  background: #111f28;
+  border: 1px solid rgba(154, 200, 214, 0.18);
+  border-radius: 2px;
+  padding: 1.05rem 1.15rem;
+}
+
+.spec-card h3 {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--ink-bone);
+  margin-bottom: 0.5rem;
+}
+
+.spec-card p {
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--ink-mist);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-bone);
+  cursor: pointer;
+  margin-top: 0.35rem;
+}
+
+.toggle-row input {
+  margin-top: 0.22rem;
+  accent-color: var(--cold-cyan);
+}
+
+.dialog-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.dialog-action-btn {
+  appearance: none;
+  background: #dcebf0;
+  color: #0b141a;
+  border: 1px solid #dcebf0;
+  border-radius: 2px;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dialog-action-btn--ghost {
+  background: transparent;
+  color: var(--ink-bone);
+  border-color: rgba(182, 216, 226, 0.44);
+}
+
+/* ==========================================================================
+   Responsive Adjustments (1366x768 laptop & 390x844 mobile portrait)
+   ========================================================================== */
+@media (max-width: 900px) {
+  .cover-title {
+    width: 78vw;
+    font-size: clamp(3.6rem, 19vw, 6.2rem);
+  }
+
+  .copy-beat--s2,
+  .copy-beat--s3-pre,
+  .copy-beat--s4,
+  .copy-beat--s5 {
+    left: 6vw;
+    right: 6vw;
+    max-width: 88vw;
+    top: auto;
+    bottom: 8.5dvh;
+  }
+
+  .copy-beat--s2::before,
+  .copy-beat--s4::before,
+  .copy-beat--s5::before {
+    content: "";
+    position: absolute;
+    inset: -38% -18%;
+    z-index: -1;
+    background: radial-gradient(
+      closest-side,
+      rgba(6, 10, 14, 0.9) 0%,
+      rgba(6, 10, 14, 0.68) 60%,
+      rgba(6, 10, 14, 0) 100%
+    );
+    pointer-events: none;
+  }
+
+  .dialog-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vfx-scare-flash,
+  .vfx-cold-flicker,
+  .vfx-scare-scanlines {
+    display: none !important;
+  }
+}

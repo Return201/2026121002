@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>幽廊 — 灵异 2.5D 视差惊吓体验</title>
+  <meta name="description" content="4K 多层景深 2.5D 视差灵异互动短片：暗调冷光三层景深压抑逼近，中段触发高能突脸、惨白强光闪烁、剧烈抖动与画面畸变特效。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Hidden SVG displacement filter for jump-scare optical distortion -->
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="scare-warp-filter" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+        <feTurbulence id="warp-turb" type="fractalNoise" baseFrequency="0.014 0.085" numOctaves="2" seed="7" result="noise" />
+        <feDisplacementMap id="warp-disp" in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Minimal boot loader (gated strictly on Beat-0 img.complete, hidden immediately in ?screenshot=1) -->
+  <div id="stage-loader" class="stage-loader" aria-live="polite">
+    <div class="loader-inner">
+      <div class="loader-title">幽 廊</div>
+      <div class="loader-bar"><span id="loader-fill"></span></div>
+      <div class="loader-note">正在载入 4K 多层景深画面</div>
+    </div>
+  </div>
+
+  <!-- Bar-free corner header: hidden & inert at p = 0, revealed cleanly once scrolling starts -->
+  <header id="corner-header" class="corner-header" inert aria-hidden="true">
+    <a id="brand-home" class="brand-mark" href="#top" data-qa-label="brand: 幽廊">幽廊</a>
+    <div class="corner-actions">
+      <button id="btn-audio" type="button" class="top-cta" aria-pressed="false" data-qa-label="btn: 声效">开启声效</button>
+      <button id="btn-archive" type="button" class="top-cta top-cta--primary" data-qa-label="btn: 档案">场景档案</button>
+    </div>
+  </header>
+
+  <!-- Fixed Full-Viewport 2.5D Parallax Stage -->
+  <main id="viewport-stage" class="viewport-stage" aria-label="幽廊 2.5D 视差惊吓舞台">
+    <!-- Shake + Distortion wrapper -->
+    <div id="camera-rig" class="camera-rig">
+      <!-- Shared 16:9 Overscan Cover Container -->
+      <div id="frame-169" class="frame-169">
+
+        <!-- SCENE 1: Opening Cover (幽廊入口) -->
+        <section id="scene-1" class="scene-group" aria-label="幽廊入口">
+          <img id="s1-scene" class="layer-img z-scene" src="./assets/layers/s1-scene-3840.webp" alt="废弃冷光疗养院深廊入口，单点透视通向画面正中的漆黑门洞" fetchpriority="high">
+          <!-- Monumental Z-sandwiched Cover Title behind s1-mid & s1-near -->
+          <div id="cover-title-wrap" class="cover-title-wrap">
+            <h1 class="cover-title" data-qa-label="cover-title: 幽廊">
+              <span class="cover-char">幽</span><span class="cover-char">廊</span>
+            </h1>
+          </div>
+          <img id="s1-mid" class="layer-img z-mid" src="./assets/layers/s1-mid-3840.webp" alt="前景右侧遗弃的生锈旧轮椅" fetchpriority="high">
+        </section>
+
+        <!-- SCENE 2: Slow Oppressive Approach (寒光深廊) -->
+        <section id="scene-2" class="scene-group" aria-label="寒光深廊">
+          <img id="s2-scene" class="layer-img z-scene" src="./assets/layers/s2-scene-3840.webp" alt="深处潮湿的冷青荧光长廊，视线直指正中半开的黑门">
+          <img id="s2-mid" class="layer-img z-mid" src="./assets/layers/s2-mid-3840.webp" alt="中景右侧倾斜的锈蚀输液架与不锈钢推车">
+          <img id="s2-near" class="layer-img z-near" src="./assets/layers/s2-near-3840.webp" alt="贴近镜头右侧垂落的残破病床隔帘与天花铁管">
+        </section>
+
+        <!-- SCENE 1 NEAR APERTURE & T1 ZOOM-THROUGH DOORWAY (above both S1 and S2) -->
+        <div id="wipe-12-wrap" class="wipe-wrap" aria-hidden="true">
+          <img id="s1-near" class="layer-img z-near" src="./assets/layers/s1-near-3840.webp" alt="贴近镜头的斑驳锈铁门框与残破塑胶门帘" fetchpriority="high">
+        </div>
+
+        <!-- TRANSITION 2->3 WIPE: Solid Vertical Corridor Pillar -->
+        <div id="wipe-23-wrap" class="wipe-wrap" aria-hidden="true">
+          <img id="w23-pillar" class="layer-img z-wipe" src="./assets/layers/w23-pillar-3840.webp" alt="">
+        </div>
+
+        <!-- SCENE 3: Center Lock + HIGH-ENERGY JUMP-SCARE (门缝深处 · 突脸爆发) -->
+        <section id="scene-3" class="scene-group" aria-label="门缝深处与突脸惊吓">
+          <img id="s3-scene" class="layer-img z-scene" src="./assets/layers/s3-scene-3840.webp" alt="近距离面对正中半开的青灰锈铁病房门，门缝后是带着寒光边缘的纯黑深渊">
+          <img id="s3-mid" class="layer-img z-mid" src="./assets/layers/s3-mid-3840.webp" alt="左下角翻倒的旧铁凳与破损搪瓷托盘">
+          <img id="s3-near" class="layer-img z-near" src="./assets/layers/s3-near-3840.webp" alt="两侧紧贴镜头的破损瓷砖门壁与垂挂残破纱布">
+
+          <!-- Center-focus darkening vignette (pulls gaze into the doorway slit) -->
+          <div id="s3-focus-vignette" class="s3-focus-vignette" aria-hidden="true"></div>
+
+          <!-- Hidden Eerie Face Layer + RGB Chromatic Split Ghosts (lunge from center doorway to extreme foreground) -->
+          <div id="scare-rig" class="scare-rig" aria-hidden="true">
+            <img id="s3-scare-cyan" class="layer-img scare-ghost scare-ghost--cyan" src="./assets/layers/s3-scare-3840.webp" alt="">
+            <img id="s3-scare-red" class="layer-img scare-ghost scare-ghost--red" src="./assets/layers/s3-scare-3840.webp" alt="">
+            <img id="s3-scare" class="layer-img z-scare" src="./assets/layers/s3-scare-3840.webp" alt="从门缝中心极速扑向镜头的惨白诡异人脸">
+          </div>
+        </section>
+
+        <!-- TRANSITION 3->4 WIPE: Symmetrical Slamming / Parting Rusted Steel Doors -->
+        <div id="wipe-34-wrap" class="wipe-wrap" aria-hidden="true">
+          <img id="w34-door-left" class="layer-img z-wipe" src="./assets/layers/w34-door-left-3840.webp" alt="">
+          <img id="w34-door-right" class="layer-img z-wipe" src="./assets/layers/w34-door-right-3840.webp" alt="">
+        </div>
+
+        <!-- SCENE 4: Silent Aftermath (死寂病房) -->
+        <section id="scene-4" class="scene-group" aria-label="死寂病房">
+          <img id="s4-scene" class="layer-img z-scene" src="./assets/layers/s4-scene-3840.webp" alt="冷月光斜照的空荡废弃病房，仅余一张生锈铁架床与凌乱灰白床单">
+          <img id="s4-mid" class="layer-img z-mid" src="./assets/layers/s4-mid-3840.webp" alt="右下角倾倒的旧木椅与凹陷铁皮桶">
+          <img id="s4-near" class="layer-img z-near" src="./assets/layers/s4-near-3840.webp" alt="贴近镜头左侧的冷光铁窗框与随风微拂的残破灰帘">
+        </section>
+
+        <!-- TRANSITION 4->5 WIPE: Horizontal Concrete Crossbeam -->
+        <div id="wipe-45-wrap" class="wipe-wrap" aria-hidden="true">
+          <img id="w45-lintel" class="layer-img z-wipe" src="./assets/layers/w45-lintel-3840.webp" alt="">
+        </div>
+
+        <!-- SCENE 5: Closing Finale (封锁出口) -->
+        <section id="scene-5" class="scene-group" aria-label="封锁出口">
+          <img id="s5-scene" class="layer-img z-scene" src="./assets/layers/s5-scene-3840.webp" alt="潮湿昏暗的混凝土出口前厅，右侧是挂着沉重挂锁与铁链的铁栅大门">
+          <img id="s5-mid" class="layer-img z-mid" src="./assets/layers/s5-mid-3840.webp" alt="右下角锈蚀消防箱与盘绕湿地的沉重铁链">
+          <img id="s5-near" class="layer-img z-near" src="./assets/layers/s5-near-3840.webp" alt="贴近镜头左侧的生锈铁柱与垂挂粗铁链">
+        </section>
+
+      </div>
+
+      <!-- Jump-scare VFX Overlays: stark pale strobe flashes, chromatic scanlines, cold lens flicker -->
+      <div id="vfx-cold-flicker" class="vfx-layer vfx-cold-flicker" aria-hidden="true"></div>
+      <div id="vfx-scare-flash" class="vfx-layer vfx-scare-flash" aria-hidden="true"></div>
+      <div id="vfx-scare-scanlines" class="vfx-layer vfx-scare-scanlines" aria-hidden="true"></div>
+    </div>
+
+    <!-- Typography / Story Beats Overlay Layer -->
+    <div id="copy-stage" class="copy-stage">
+      <!-- Beat 1: Scene 2 (Left calm shadowed plaster wall) -->
+      <article id="copy-s2" class="copy-beat copy-beat--s2" aria-hidden="true">
+        <h2 class="beat-headline">尽头的冷灯还在闪</h2>
+        <p class="beat-body">冷白荧光渗过剥落的青灰墙皮，湿滑的地砖像轨道一样，把你的视线一步步拖向正中央那道黑洞。</p>
+      </article>
+
+      <!-- Beat 2A: Scene 3 Pre-Scare Tension (Upper-right calm matte wall) -->
+      <article id="copy-s3-pre" class="copy-beat copy-beat--s3-pre" aria-hidden="true">
+        <h2 class="beat-headline">别眨眼，门缝里有人</h2>
+        <p class="beat-body">半开的铁门正中漆黑一片，冷光正在收窄，似乎有一张惨白的脸正贴着门沿往外看。</p>
+      </article>
+
+      <!-- Beat 2B: Scene 3 Peak Jump-Scare Caption (Bottom dark cinema band) -->
+      <article id="copy-s3-scare" class="copy-beat copy-beat--s3-scare" aria-hidden="true">
+        <h2 class="beat-headline beat-headline--scare">它就在门后看着你</h2>
+      </article>
+
+      <!-- Beat 3: Scene 4 Aftermath (Upper-right calm dark concrete wall) -->
+      <article id="copy-s4" class="copy-beat copy-beat--s4" aria-hidden="true">
+        <h2 class="beat-headline">强光熄灭，屋里空无一人</h2>
+        <p class="beat-body">铁门背后只剩一张留有压痕的旧病床。冷风吹动窗边的破帘，刚才贴在镜头前的脸仿佛从未出现过。</p>
+      </article>
+
+      <!-- Beat 4: Scene 5 Closing Finale (Wide calm dark concrete wall on left) -->
+      <article id="copy-s5" class="copy-beat copy-beat--s5" aria-hidden="true">
+        <h2 class="beat-headline">铁门已锁，回廊仍在身后</h2>
+        <p class="beat-body">你可以从这里转身回到入口，再次走进冷光深处，触发那道半开铁门后的突脸瞬间。</p>
+        <div class="finale-actions">
+          <button id="btn-replay" type="button" class="finale-btn finale-btn--primary">重新走入幽廊</button>
+          <button id="btn-finale-archive" type="button" class="finale-btn finale-btn--ghost">查看多层视差档案</button>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <!-- Native <dialog> Modal: Scene Architecture, Multi-Plane Breakdown & Jump-Scare Controls -->
+  <dialog id="archive-dialog" class="archive-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-shell">
+      <div class="dialog-head">
+        <h2 id="dialog-title" class="dialog-title">幽廊 · 多层景深与惊吓档案</h2>
+        <button id="btn-close-dialog" type="button" class="dialog-close" aria-label="关闭档案">关闭</button>
+      </div>
+      <div class="dialog-body">
+        <p class="dialog-intro">
+          本体验基于 <strong>nano-banana-parallax</strong> 4K 多平面视差架构构建。全部五幕均由 <code>3840×2160</code> 场景底板、原生 RGBA 透明中景与贴镜头前景层叠合成，并在中段注入独立 4K 诡异人脸图层实现高能突脸爆发。
+        </p>
+
+        <div class="dialog-grid">
+          <div class="spec-card">
+            <h3>三层景深与视线引导</h3>
+            <p>前半段通过单点透视长廊（<code>z-scene</code>）、遗弃医疗器械（<code>z-mid</code>）与锈铁门框隔帘（<code>z-near</code>）以 1x / 2x / 3x 差异速率推进，配合边缘压暗将视线锁死在正中门缝。</p>
+          </div>
+          <div class="spec-card">
+            <h3>中段高能突脸机制</h3>
+            <p>隐藏于门缝深处的 4K 透明人脸层（<code>z-scare</code>）先以微弱轮廓潜伏，越过触发阈值后按指数曲线极速扑至最前景，同步叠加惨白频闪、多轴剧烈抖动、SVG 湍流畸变与青红 RGB 色散撕裂。</p>
+          </div>
+          <div class="spec-card">
+            <h3>单向物理转场</h3>
+            <p>穿门推进、瓷砖立柱横扫、突脸后双开锈铁门猛然合拢再推开、混凝土门楣纵向下切，全程零透明度叠影，滚动可完全逆向回放。</p>
+          </div>
+          <div class="spec-card">
+            <h3>惊吓强度与安全设置</h3>
+            <label class="toggle-row">
+              <input id="toggle-safe-flash" type="checkbox">
+              <span>柔光保护模式（关闭高频惨白频闪与剧烈抖动）</span>
+            </label>
+            <div class="dialog-jump-row">
+              <button id="btn-jump-scare-entry" type="button" class="dialog-action-btn">直达门缝蓄力段</button>
+              <button id="btn-rearm-top" type="button" class="dialog-action-btn dialog-action-btn--ghost">回到走廊入口</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Scroll height track (fixed stage sits over this spacer) -->
+  <div id="top" class="scroll-spacer" aria-hidden="true"></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
